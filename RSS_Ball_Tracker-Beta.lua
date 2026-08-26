@@ -37,8 +37,8 @@ task.spawn(function()
         {key="simHz", label="Simulation Hz", min=30,max=240,fmt="%.0f"} -- New Slider
     }
     
-    local PX,PY,PW=18,18,280
-    local PH=28 + #sliderDefs*36 + 72
+    local PX,PY,PW=350,10,280
+    local PH=24 + #sliderDefs*36 + 72
     local SLX,SLW,SLH=PX+14,PW-28,6
     local HIT_H=18
 
@@ -50,12 +50,12 @@ task.spawn(function()
 
     local panelBg=Drawing.new("Square") panelBg.Position=Vector2.new(PX,PY) panelBg.Size=Vector2.new(PW,PH) panelBg.Filled=true panelBg.Color=Color3.fromRGB(18,18,22) panelBg.Transparency=0.18 panelBg.Visible=true panelBg.ZIndex=10
     local panelBorder=Drawing.new("Square") panelBorder.Position=Vector2.new(PX,PY) panelBorder.Size=Vector2.new(PW,PH) panelBorder.Filled=false panelBorder.Thickness=1 panelBorder.Color=Color3.fromRGB(60,60,70) panelBorder.Visible=true panelBorder.ZIndex=10
-    local title=Drawing.new("Text") title.Text="True Physics Path Tracker" title.Position=Vector2.new(PX+10,PY+7) title.Size=14 title.Color=Color3.fromRGB(255,255,255) title.Outline=true title.Visible=true title.ZIndex=11
+    local title=Drawing.new("Text") title.Text="RSS Ball Tracker" title.Position=Vector2.new(PX+10,PY+5) title.Size=14 title.Color=Color3.fromRGB(255,255,255) title.Outline=true title.Visible=true title.ZIndex=11
 
     local sliders={}
     for i,def in ipairs(sliderDefs) do
         local y=PY+28+(i-1)*36
-        local lab=Drawing.new("Text") lab.Text=def.label lab.Position=Vector2.new(SLX,y-14) lab.Size=12 lab.Color=Color3.fromRGB(200,200,210) lab.Outline=true lab.Visible=true lab.ZIndex=11
+        local lab=Drawing.new("Text") lab.Text=def.label lab.Position=Vector2.new(SLX,y-15) lab.Size=12 lab.Color=Color3.fromRGB(200,200,210) lab.Outline=true lab.Visible=true lab.ZIndex=11
         local val=Drawing.new("Text") val.Text=string.format(def.fmt,P[def.key]) val.Position=Vector2.new(SLX+SLW-38,y-14) val.Size=12 val.Color=Color3.fromRGB(120,220,255) val.Outline=true val.Visible=true val.ZIndex=11
         local track=Drawing.new("Square") track.Position=Vector2.new(SLX,y) track.Size=Vector2.new(SLW,SLH) track.Filled=true track.Color=Color3.fromRGB(45,45,55) track.Visible=true track.ZIndex=11
         local fill=Drawing.new("Square") fill.Position=Vector2.new(SLX,y) fill.Filled=true fill.Color=Color3.fromRGB(80,180,255) fill.Visible=true fill.ZIndex=12
