@@ -85,7 +85,7 @@ task.spawn(function()
 
     local function predictBounces(pos, vel, steps, visualDt, params, radius)
         local simHz = math.clamp(math.floor(params.simHz + 0.5), 30, 240)
-        local fixedDt = 1 / simHz
+        local fixedDt = 3 / simHz
         local totalSimTime = steps * visualDt
         local totalSimSteps = math.floor(totalSimTime / fixedDt)
         
