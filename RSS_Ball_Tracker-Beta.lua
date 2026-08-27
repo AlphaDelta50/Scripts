@@ -8,12 +8,25 @@ task.spawn(function()
     local Workspace=game.Workspace
     local lp=Players.LocalPlayer
     local camera=Workspace.CurrentCamera
-    local function getBall() return Workspace:FindFirstChild("ball") end
+    
+    -- Optimized Instance Caching
+    local cachedBall = nil
+    local function getBall()
+        if not cachedBall or not cachedBall.Parent then
+            cachedBall = Workspace:FindFirstChild("ball")
+        end
+        return cachedBall
+    end
+
     local ball=getBall()
     if not ball then notify("Parabola","No ball at Workspace.ball",5) return end
     local BALL_RADIUS=ball.Size.X*0.5
-    local function clamp(v,a,b) if v<a then return a elseif v>b then return b else return v end end
-    local function lerp(a,b,t) return a + (b-a)*t end
+    
+    -- Localized globals for micro-optimizations
+    local mFloor = math.floor
+    local mClamp = math.clamp
+    local mAbs = math.abs
+    local mMax = math.max
 
     -- Hardcoded Parameters
     local P={
@@ -32,9 +45,27 @@ task.spawn(function()
 
     local MAX_LINES=120
     local pool={}
-    for i=1,MAX_LINES do local l=Drawing.new("Line") l.Thickness=3 l.Transparency=.6 l.Visible=false l.ZIndex=50 l.Color=Color3.fromRGB(80,220,255) pool[i]=l end
+    for i=1,MAX_LINES do 
+        local l=Drawing.new("Line") 
+        l.Thickness=3 
+        l.Transparency=.6 
+        l.Visible=false 
+        l.ZIndex=50 
+        l.Color=Color3.fromRGB(60,230,255) 
+        pool[i]=l 
+    end
     local dots={}
-    for i=1,12 do local c=Drawing.new("Circle") c.Radius=12 c.Filled=false c.Thickness=2 c.NumSides=16 c.Color=Color3.fromRGB(255,60,60) c.Visible=false c.ZIndex=51 dots[i]=c end
+    for i=1,12 do 
+        local c=Drawing.new("Circle") 
+        c.Radius=12 
+        c.Filled=false 
+        c.Thickness=2 
+        c.NumSides=16 
+        c.Color=Color3.fromRGB(255,60,60) 
+        c.Visible=false 
+        c.ZIndex=51 
+        dots[i]=c 
+    end
 
     -- Floating Statistics Window Setup
     local FX, FY, FW, FH = 350, 40, 310, 85
@@ -75,29 +106,34 @@ task.spawn(function()
         end)
     end)
 
-    local function predictBounces(pos, vel, steps, visualDt, params, radius)
-        local simHz = math.clamp(math.floor(params.simHz + 0.5), 60, 240)
+    -- Pre-allocate RaycastParams outside the loop
+    local sharedRayParams = RaycastParams.new()
+    sharedRayParams.FilterType = Enum.RaycastFilterType.Exclude
+    sharedRayParams.IgnoreWater = true
+
+    local function predictBounces(pos, vel, steps, visualDt, params, radius, currentBall)
+        local simHz = mClamp(mFloor(params.simHz + 0.5), 60, 240)
         local fixedDt = 3 / simHz
         local totalSimTime = steps * visualDt
-        local totalSimSteps = math.floor(totalSimTime / fixedDt)
+        local totalSimSteps = mFloor(totalSimTime / fixedDt)
         
-        local recordInterval = math.max(1, math.floor(totalSimSteps / steps))
+        local recordInterval = mMax(1, mFloor(totalSimSteps / steps))
         
         local bounces = {} 
         local path = {pos}
         local curPos = pos 
         local curVel = vel
         
-        local rayParams 
-        if params.useRaycast == 1 then 
-            rayParams = RaycastParams.new() 
-            rayParams.FilterDescendantsInstances = {getBall(), lp.Character} 
-            rayParams.FilterType = Enum.RaycastFilterType.Exclude 
-            rayParams.IgnoreWater = true 
+        -- Update filter only when necessary
+        if params.useRaycast == 1 and currentBall then
+            sharedRayParams.FilterDescendantsInstances = {currentBall, lp.Character}
         end
         
+        -- Pre-allocate gravity vector to avoid loop allocation
+        local gravityStep = Vector3.new(0, params.gravity * fixedDt, 0)
+        
         for i = 1, totalSimSteps do
-            curVel = curVel - Vector3.new(0, params.gravity * fixedDt, 0)
+            curVel = curVel - gravityStep
             
             local nextPos = curPos + curVel * fixedDt
             local bounced = false
@@ -105,7 +141,7 @@ task.spawn(function()
             if params.useRaycast == 1 then
                 local dir = nextPos - curPos
                 if dir.Magnitude > 0.001 then
-                    local res = Workspace:Raycast(curPos, dir, rayParams)
+                    local res = Workspace:Raycast(curPos, dir, sharedRayParams)
                     if res and res.Position.Y > params.groundY + 0.05 then
                         nextPos = res.Position + res.Normal * 0.12
                         bounces[#bounces + 1] = nextPos
@@ -128,7 +164,7 @@ task.spawn(function()
                 if #bounces > 4 then break end
                 
                 curVel = Vector3.new(curVel.X * params.friction, -curVel.Y * params.bounce, curVel.Z * params.friction)
-                if math.abs(curVel.Y) < 1 and curVel.Magnitude < 3 then break end
+                if mAbs(curVel.Y) < 1 and curVel.Magnitude < 3 then break end
             end
             
             curPos = nextPos 
@@ -185,9 +221,9 @@ task.spawn(function()
             return 
         end
         
-        local steps=clamp(math.floor(P.segments+0.5),20,MAX_LINES) 
+        local steps=mClamp(mFloor(P.segments+0.5),20,MAX_LINES) 
         local dt=P.time/steps if dt<0.01 then dt=0.01 end
-        local path, bounces = predictBounces(pos, vel, steps, dt, P, BALL_RADIUS)
+        local path, bounces = predictBounces(pos, vel, steps, dt, P, BALL_RADIUS, b)
 
         for _,d in ipairs(dots) do d.Visible=false end
         for i,bp in ipairs(bounces) do 
@@ -198,7 +234,7 @@ task.spawn(function()
                     local distance = (bp - camPos).Magnitude
                     local viewportSize = camera.ViewportSize
                     local scale = (viewportSize.Y * 0.5) / (distance * math.tan(math.rad(camera.FieldOfView * 0.5)))
-                    local screenRadius = math.max(2, BALL_RADIUS * scale)
+                    local screenRadius = mMax(2, BALL_RADIUS * scale)
                     
                     dots[i].Position = sp 
                     dots[i].Radius = screenRadius
@@ -224,10 +260,6 @@ task.spawn(function()
                 ln.From = Vector2.new(s0.X, s0.Y) 
                 ln.To = Vector2.new(s1.X, s1.Y)
                 ln.Visible = true 
-                ln.ZIndex = 50 
-                ln.Thickness = 3
-				ln.Transparency = .6
-                ln.Color = Color3.fromRGB(60,230,255)
             end
         end
     end)
