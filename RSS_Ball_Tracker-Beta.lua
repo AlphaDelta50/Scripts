@@ -20,7 +20,6 @@ task.spawn(function()
         gravity = 111, 
         bounce = 0.65, 
         friction = 0.7, 
-        airDrag = 1, 
         smoothing = .985,
         groundY = 0.21, 
         simHz = 120, 
@@ -48,7 +47,7 @@ task.spawn(function()
     local stat3 = Drawing.new("Text") stat3.Position = Vector2.new(FX + 10, FY + 62) stat3.Size = 12 stat3.Color = Color3.fromRGB(140, 200, 255) stat3.Outline = true stat3.Visible = true stat3.ZIndex = 32
 
     -- Matcha UI Implementation (Settings Only)
-    UI.AddTab("RSS Tracker", function(tab)
+    UI.AddTab("RSS Ball Tracker", function(tab)
         local sec = tab:Section("Prediction Settings", "Left")
         
         sec:Toggle("paths_on", "Show Paths", P.showPred == 1, function(state)
@@ -71,13 +70,13 @@ task.spawn(function()
             P.segments = val
         end)
 
-        sec:SliderInt("sim_hz", "Simulation Hz", 30, 240, P.simHz, function(val)
+        sec:SliderInt("sim_hz", "Simulation Hz", 60, 240, P.simHz, function(val)
             P.simHz = val
         end)
     end)
 
     local function predictBounces(pos, vel, steps, visualDt, params, radius)
-        local simHz = math.clamp(math.floor(params.simHz + 0.5), 30, 240)
+        local simHz = math.clamp(math.floor(params.simHz + 0.5), 60, 240)
         local fixedDt = 3 / simHz
         local totalSimTime = steps * visualDt
         local totalSimSteps = math.floor(totalSimTime / fixedDt)
@@ -99,7 +98,6 @@ task.spawn(function()
         
         for i = 1, totalSimSteps do
             curVel = curVel - Vector3.new(0, params.gravity * fixedDt, 0)
-            curVel = curVel * params.airDrag 
             
             local nextPos = curPos + curVel * fixedDt
             local bounced = false
@@ -118,7 +116,7 @@ task.spawn(function()
                         local refl = curVel - n*(2*dot)
                         refl = refl * params.bounce
                         curVel = refl
-                        if #bounces > 8 then break end
+                        if #bounces > 4 then break end
                     end
                 end
             end
@@ -127,7 +125,7 @@ task.spawn(function()
                 nextPos = Vector3.new(nextPos.X, params.groundY + radius, nextPos.Z)
                 bounces[#bounces + 1] = nextPos
                 bounced = true
-                if #bounces > 8 then break end
+                if #bounces > 4 then break end
                 
                 curVel = Vector3.new(curVel.X * params.friction, -curVel.Y * params.bounce, curVel.Z * params.friction)
                 if math.abs(curVel.Y) < 1 and curVel.Magnitude < 3 then break end
