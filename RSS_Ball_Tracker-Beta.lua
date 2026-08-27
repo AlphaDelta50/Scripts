@@ -21,11 +21,11 @@ task.spawn(function()
         bounce = 0.65, 
         friction = 0.7, 
         airDrag = 1, 
-        smoothing = 0.95,
+        smoothing = .985,
         groundY = 0.21, 
         simHz = 120, -- Default simulation tick rate
         
-        time = 3.5, 
+        time = 4, 
         segments = 70, 
         useRaycast = 1, 
         showPred = 1
