@@ -9,7 +9,6 @@ task.spawn(function()
     local lp=Players.LocalPlayer
     local camera=Workspace.CurrentCamera
     
-    -- Optimized Instance Caching
     local cachedBall = nil
     local function getBall()
         if not cachedBall or not cachedBall.Parent then
@@ -22,18 +21,17 @@ task.spawn(function()
     if not ball then notify("Parabola","No ball at Workspace.ball",5) return end
     local BALL_RADIUS=ball.Size.X*0.5
     
-    -- Localized globals for micro-optimizations
     local mFloor = math.floor
     local mClamp = math.clamp
     local mAbs = math.abs
     local mMax = math.max
 
-    -- Hardcoded Parameters
+    -- Physics Parameters
     local P={
         gravity = 111, -- Defaults to 4v4 mode
-        bounce = 0.6, 
+        bounce = 0.67, 
         friction = 0.7, 
-        smoothing = .985,
+        smoothing = .9,
         groundY = 0.21, 
         simHz = 120, 
         
@@ -81,9 +79,8 @@ task.spawn(function()
     UI.AddTab("RSS Ball Tracker", function(tab)
         local sec = tab:Section("Prediction Settings", "Left")
         
-        -- New Game Mode Toggle
         sec:Toggle("game_mode_7v7", "Enable 7v7 Mode", false, function(state)
-            P.gravity = state and 85 or 111
+            P.gravity = state and 70 or 111
         end)
         local modeKb = sec:Keybind("mode_kb", 0x00, "toggle")
         modeKb:AddToHotkey("7v7 Mode", "game_mode_7v7")
@@ -210,7 +207,6 @@ task.spawn(function()
         local speed=vel.Magnitude 
         local kmh=speed*1.008 
         
-        -- Update Floating Window Telemetry
         floatBg.Visible = true
         floatBorder.Visible = true
         floatTitle.Visible = true
