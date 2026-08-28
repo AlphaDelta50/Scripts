@@ -30,7 +30,7 @@ task.spawn(function()
 
     -- Hardcoded Parameters
     local P={
-        gravity = 111, 
+        gravity = 85, 
         bounce = 0.65, 
         friction = 0.7, 
         smoothing = .985,
