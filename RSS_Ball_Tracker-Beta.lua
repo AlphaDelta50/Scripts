@@ -30,8 +30,8 @@ task.spawn(function()
 
     -- Hardcoded Parameters
     local P={
-        gravity = 85, 
-        bounce = 0.65, 
+        gravity = 111, -- Defaults to 4v4 mode
+        bounce = 0.6, 
         friction = 0.7, 
         smoothing = .985,
         groundY = 0.21, 
@@ -80,6 +80,13 @@ task.spawn(function()
     -- Matcha UI Implementation (Settings Only)
     UI.AddTab("RSS Ball Tracker", function(tab)
         local sec = tab:Section("Prediction Settings", "Left")
+        
+        -- New Game Mode Toggle
+        sec:Toggle("game_mode_7v7", "Enable 7v7 Mode", false, function(state)
+            P.gravity = state and 85 or 111
+        end)
+        local modeKb = sec:Keybind("mode_kb", 0x00, "toggle")
+        modeKb:AddToHotkey("7v7 Mode", "game_mode_7v7")
         
         sec:Toggle("paths_on", "Show Paths", P.showPred == 1, function(state)
             P.showPred = state and 1 or 0
@@ -143,7 +150,7 @@ task.spawn(function()
                 if dir.Magnitude > 0.001 then
                     local res = Workspace:Raycast(curPos, dir, sharedRayParams)
                     if res and res.Position.Y > params.groundY + 0.05 then
-                        nextPos = res.Position + res.Normal * 0.12
+                        nextPos = res.Position + res.Normal * BALL_RADIUS
                         bounces[#bounces + 1] = nextPos
                         bounced = true
                         
@@ -213,7 +220,7 @@ task.spawn(function()
         
         stat1.Text = string.format("POS: %.1f, %.1f, %.1f", pos.X, pos.Y, pos.Z)
         stat2.Text = string.format("VEL: %.1f stud/s (%.0f km/h)", speed, kmh)
-        stat3.Text = string.format("PRED Hz: %.0f | Time: %.1fs", P.simHz, P.time)
+        stat3.Text = string.format("PRED Hz: %.0f | Time: %.1fs | Grav: %.0f", P.simHz, P.time, P.gravity)
         
         if P.showPred==0 then 
             for i=1,MAX_LINES do pool[i].Visible=false end 
