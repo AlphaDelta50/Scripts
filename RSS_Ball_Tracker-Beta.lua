@@ -26,17 +26,18 @@ task.spawn(function()
     local mAbs = math.abs
     local mMax = math.max
 
-    -- Physics Parameters
+    -- Updated Physics Parameters
     local P={
-        gravity = 111, -- Defaults to 4v4 mode
-        bounce = 0.67, 
-        friction = 0.7, 
-        smoothing = .9,
-        groundY = 0.21, 
-        simHz = 120, 
+        gravity = 90.0, 
+        bounce = 0.6, 
+        wallBounce = 0.675, -- Independent multiplier for vertical surfaces
+        friction = 0.67, 
+        smoothing = 0.9, 
+        groundY = 6.945 - BALL_RADIUS, 
+        simHz = 60, 
         
-        time = 4, 
-        segments = 70, 
+        time = 4.5, 
+        segments = 35, 
         useRaycast = 1, 
         showPred = 1
     }
@@ -65,7 +66,6 @@ task.spawn(function()
         dots[i]=c 
     end
 
-    -- Floating Statistics Window Setup
     local FX, FY, FW, FH = 350, 40, 310, 85
     local floatBg = Drawing.new("Square") floatBg.Position = Vector2.new(FX, FY) floatBg.Size = Vector2.new(FW, FH) floatBg.Filled = true floatBg.Color = Color3.fromRGB(15, 18, 24) floatBg.Transparency = 0.35 floatBg.Visible = true floatBg.ZIndex = 30
     local floatBorder = Drawing.new("Square") floatBorder.Position = Vector2.new(FX, FY) floatBorder.Size = Vector2.new(FW, FH) floatBorder.Filled = false floatBorder.Thickness = 1 floatBorder.Color = Color3.fromRGB(50, 60, 80) floatBorder.Visible = true floatBorder.ZIndex = 31
@@ -75,65 +75,100 @@ task.spawn(function()
     local stat2 = Drawing.new("Text") stat2.Position = Vector2.new(FX + 10, FY + 44) stat2.Size = 12 stat2.Color = Color3.fromRGB(140, 255, 140) stat2.Outline = true stat2.Visible = true stat2.ZIndex = 32
     local stat3 = Drawing.new("Text") stat3.Position = Vector2.new(FX + 10, FY + 62) stat3.Size = 12 stat3.Color = Color3.fromRGB(140, 200, 255) stat3.Outline = true stat3.Visible = true stat3.ZIndex = 32
 
-    -- Matcha UI Implementation (Settings Only)
-    UI.AddTab("RSS Ball Tracker", function(tab)
-        local sec = tab:Section("Prediction Settings", "Left")
-        
-        sec:Toggle("game_mode_7v7", "Enable 7v7 Mode", false, function(state)
-            P.gravity = state and 70 or 111
-        end)
-        local modeKb = sec:Keybind("mode_kb", 0x00, "toggle")
-        modeKb:AddToHotkey("7v7 Mode", "game_mode_7v7")
-        
-        sec:Toggle("paths_on", "Show Paths", P.showPred == 1, function(state)
-            P.showPred = state and 1 or 0
-        end)
-        local pathsKb = sec:Keybind("paths_kb", 0x00, "toggle")
-        pathsKb:AddToHotkey("Paths", "paths_on")
-        
-        sec:Toggle("rays_on", "Wall Rays", P.useRaycast == 1, function(state)
-            P.useRaycast = state and 1 or 0
-        end)
-        local raysKb = sec:Keybind("rays_kb", 0x00, "toggle")
-        raysKb:AddToHotkey("Wall Rays", "rays_on")
+    local W = {}
 
-        sec:SliderFloat("time_sec", "Time (s)", 0.5, 6.0, P.time, "%.1f", function(val)
-            P.time = val
-        end)
+	local HttpService = game:GetService("HttpService")
+	local configFilename = "RSS_Tracker_Binds.json"
 
-        sec:SliderInt("segments_res", "Line Resolution", 20, 120, P.segments, function(val)
-            P.segments = val
-        end)
+	local function SaveConfig()
+    	if not writefile then return end
+    
+    -- Query the current state of the keybind objects
+    local config = {
+        modeKey = W.modeKb:GetKey(),
+        modeType = W.modeKb:GetType(),
+        pathsKey = W.pathsKb:GetKey(),
+        pathsType = W.pathsKb:GetType(),
+        raysKey = W.raysKb:GetKey(),
+        raysType = W.raysKb:GetType()
+	    }
+    
+	    writefile(configFilename, HttpService:JSONEncode(config))
+	end
 
-        sec:SliderInt("sim_hz", "Simulation Hz", 60, 240, P.simHz, function(val)
-            P.simHz = val
-        end)
-    end)
+	local function LoadConfig()
+   	 if not (readfile and isfile and isfile(configFilename)) then return end
+    
+   	 local success, decoded = pcall(function()
+        return HttpService:JSONDecode(readfile(configFilename))
+   	 end)
+    
+    -- Apply the saved settings to the widgets
+    if success and decoded then
+        if decoded.modeKey then W.modeKb:SetKey(decoded.modeKey) end
+        if decoded.modeType then W.modeKb:SetType(decoded.modeType) end
 
-    -- Pre-allocate RaycastParams outside the loop
+        if decoded.pathsKey then W.pathsKb:SetKey(decoded.pathsKey) end
+        if decoded.pathsType then W.pathsKb:SetType(decoded.pathsType) end
+
+        if decoded.raysKey then W.raysKb:SetKey(decoded.raysKey) end
+        if decoded.raysType then W.raysKb:SetType(decoded.raysType) end
+  	  end
+	end
+
+	UI.AddTab("RSS Ball Tracker", function(tab)
+    	local sec = tab:Section("Prediction Settings", "Left")
+    
+    	sec:Toggle("game_mode_7v7", "Enable 7v7 Mode", false, function(state) end)
+    	W.modeKb = sec:Keybind("mode_kb", 0x00, "toggle")
+    	W.modeKb:AddToHotkey("7v7 Mode", "game_mode_7v7")
+    
+    	sec:Toggle("paths_on", "Show Paths", P.showPred == 1, function(state) end)
+    	W.pathsKb = sec:Keybind("paths_kb", 0x00, "toggle")
+    	W.pathsKb:AddToHotkey("Paths", "paths_on")
+    
+    	sec:Toggle("rays_on", "Wall Rays", P.useRaycast == 1, function(state) end)
+    	W.raysKb = sec:Keybind("rays_kb", 0x00, "toggle")
+    	W.raysKb:AddToHotkey("Wall Rays", "rays_on")
+
+    	sec:SliderFloat("time_sec", "Time (s)", 0.5, 6.0, P.time, "%.1f", function(val) end)
+    	sec:SliderInt("segments_res", "Line Resolution", 20, 120, P.segments, function(val) end)
+    	sec:SliderInt("sim_hz", "Simulation Hz", 60, 240, P.simHz, function(val) end)
+    
+    	-- New Save/Load UI Section
+    	local cfgSec = tab:Section("Config", "Right")
+    	cfgSec:Button("Save Keybinds", function()
+        SaveConfig()
+    	end)
+    	cfgSec:Button("Load Keybinds", function()
+        	LoadConfig()
+    	end)
+    
+    	-- Automatically load binds on startup
+    	LoadConfig()
+	end)
+
     local sharedRayParams = RaycastParams.new()
     sharedRayParams.FilterType = Enum.RaycastFilterType.Exclude
     sharedRayParams.IgnoreWater = true
 
     local function predictBounces(pos, vel, steps, visualDt, params, radius, currentBall)
         local simHz = mClamp(mFloor(params.simHz + 0.5), 60, 240)
-        local fixedDt = 3 / simHz
+        local fixedDt = 1 / simHz
         local totalSimTime = steps * visualDt
         local totalSimSteps = mFloor(totalSimTime / fixedDt)
-        
         local recordInterval = mMax(1, mFloor(totalSimSteps / steps))
         
         local bounces = {} 
+        local bounceIndices = {} 
         local path = {pos}
         local curPos = pos 
         local curVel = vel
         
-        -- Update filter only when necessary
         if params.useRaycast == 1 and currentBall then
             sharedRayParams.FilterDescendantsInstances = {currentBall, lp.Character}
         end
         
-        -- Pre-allocate gravity vector to avoid loop allocation
         local gravityStep = Vector3.new(0, params.gravity * fixedDt, 0)
         
         for i = 1, totalSimSteps do
@@ -154,9 +189,13 @@ task.spawn(function()
                         local n = res.Normal 
                         local dot = curVel:Dot(n) 
                         local refl = curVel - n*(2*dot)
-                        refl = refl * params.bounce
-                        curVel = refl
-                        if #bounces > 4 then break end
+                        
+                        -- Differentiate between flat surfaces and vertical walls (steeper than 45 degrees)
+                        local isWall = mAbs(n.Y) < 0.7 
+                        local bFactor = isWall and params.wallBounce or params.bounce
+                        
+                        curVel = refl * bFactor
+                        if #bounces > 3 then break end
                     end
                 end
             end
@@ -165,7 +204,7 @@ task.spawn(function()
                 nextPos = Vector3.new(nextPos.X, params.groundY + radius, nextPos.Z)
                 bounces[#bounces + 1] = nextPos
                 bounced = true
-                if #bounces > 4 then break end
+                if #bounces > 3 then break end
                 
                 curVel = Vector3.new(curVel.X * params.friction, -curVel.Y * params.bounce, curVel.Z * params.friction)
                 if mAbs(curVel.Y) < 1 and curVel.Magnitude < 3 then break end
@@ -175,19 +214,56 @@ task.spawn(function()
             
             if i % recordInterval == 0 or bounced then
                 path[#path + 1] = curPos
+                if bounced then
+                    bounceIndices[#bounces] = #path
+                end
             end
             
             if curVel.Magnitude < 0.5 then break end
         end
         
-        return path, bounces
+        return path, bounces, bounceIndices
     end
     
+    local smoothedBounces = {}
     local frame=0
     local conn
     conn=RunService.RenderStepped:Connect(function()
         if not _G.BallTrackerRunning then return end
         frame+=1
+        
+        if W.modeKb and W.pathsKb and W.raysKb then
+            local ui_mode = UI.GetValue("game_mode_7v7")
+            if ui_mode ~= nil then 
+                local key = W.modeKb:GetKey()
+                local isActive = (key == 0 or key == Enum.KeyCode.Unknown) or W.modeKb:IsEnabled()
+                P.gravity = (ui_mode and isActive) and 90 or 111 
+            end
+            
+            local ui_paths = UI.GetValue("paths_on")
+            if ui_paths ~= nil then 
+                local key = W.pathsKb:GetKey()
+                local isActive = (key == 0 or key == Enum.KeyCode.Unknown) or W.pathsKb:IsEnabled()
+                P.showPred = (ui_paths and isActive) and 1 or 0 
+            end
+            
+            local ui_rays = UI.GetValue("rays_on")
+            if ui_rays ~= nil then 
+                local key = W.raysKb:GetKey()
+                local isActive = (key == 0 or key == Enum.KeyCode.Unknown) or W.raysKb:IsEnabled()
+                P.useRaycast = (ui_rays and isActive) and 1 or 0 
+            end
+        end
+        
+        local ui_wb = UI.GetValue("wall_bounce")
+        if ui_wb ~= nil then P.wallBounce = ui_wb end
+        local ui_time = UI.GetValue("time_sec")
+        if ui_time ~= nil then P.time = ui_time end
+        local ui_seg = UI.GetValue("segments_res")
+        if ui_seg ~= nil then P.segments = ui_seg end
+        local ui_hz = UI.GetValue("sim_hz")
+        if ui_hz ~= nil then P.simHz = ui_hz end
+        
         local b=getBall()
         
         if not b then
@@ -213,7 +289,6 @@ task.spawn(function()
         stat1.Visible = true
         stat2.Visible = true
         stat3.Visible = true
-        
         stat1.Text = string.format("POS: %.1f, %.1f, %.1f", pos.X, pos.Y, pos.Z)
         stat2.Text = string.format("VEL: %.1f stud/s (%.0f km/h)", speed, kmh)
         stat3.Text = string.format("PRED Hz: %.0f | Time: %.1fs | Grav: %.0f", P.simHz, P.time, P.gravity)
@@ -226,10 +301,53 @@ task.spawn(function()
         
         local steps=mClamp(mFloor(P.segments+0.5),20,MAX_LINES) 
         local dt=P.time/steps if dt<0.01 then dt=0.01 end
-        local path, bounces = predictBounces(pos, vel, steps, dt, P, BALL_RADIUS, b)
+        local path, bounces, bounceIndices = predictBounces(pos, vel, steps, dt, P, BALL_RADIUS, b)
+
+        for i, targetBp in ipairs(bounces) do
+            if not smoothedBounces[i] then
+                smoothedBounces[i] = targetBp
+            else
+                if (smoothedBounces[i] - targetBp).Magnitude > 15 then
+                    smoothedBounces[i] = targetBp
+                else
+                    smoothedBounces[i] = smoothedBounces[i]:Lerp(targetBp, 1 - P.smoothing)
+                end
+            end
+        end
+        for i = #bounces + 1, #smoothedBounces do smoothedBounces[i] = nil end
+
+        local smoothedPath = {path[1]}
+        local prevPathIdx = 1
+        local prevRawPos = path[1]
+        local prevSmoothPos = path[1]
+        
+        for k = 1, #bounces do
+            local currPathIdx = bounceIndices[k]
+            local rawPos = bounces[k]
+            local smoothPos = smoothedBounces[k]
+            
+            if currPathIdx and currPathIdx > prevPathIdx then
+                for j = prevPathIdx + 1, currPathIdx do
+                    local t = (j - prevPathIdx) / (currPathIdx - prevPathIdx)
+                    local offsetStart = prevSmoothPos - prevRawPos
+                    local offsetEnd = smoothPos - rawPos
+                    local currentOffset = offsetStart:Lerp(offsetEnd, t)
+                    smoothedPath[j] = path[j] + currentOffset
+                end
+            end
+            
+            prevPathIdx = currPathIdx or prevPathIdx
+            prevRawPos = rawPos
+            prevSmoothPos = smoothPos
+        end
+        
+        local finalOffset = prevSmoothPos - prevRawPos
+        for j = prevPathIdx + 1, #path do
+            smoothedPath[j] = path[j] + finalOffset
+        end
 
         for _,d in ipairs(dots) do d.Visible=false end
-        for i,bp in ipairs(bounces) do 
+        for i, bp in ipairs(smoothedBounces) do 
             if i<=#dots then 
                 local sp,vis=WorldToScreen(bp) 
                 if vis then 
@@ -237,10 +355,9 @@ task.spawn(function()
                     local distance = (bp - camPos).Magnitude
                     local viewportSize = camera.ViewportSize
                     local scale = (viewportSize.Y * 0.5) / (distance * math.tan(math.rad(camera.FieldOfView * 0.5)))
-                    local screenRadius = mMax(2, BALL_RADIUS * scale)
                     
                     dots[i].Position = sp 
-                    dots[i].Radius = screenRadius
+                    dots[i].Radius = mMax(2, BALL_RADIUS * scale)
                     dots[i].Visible = true 
                 end 
             end 
@@ -249,13 +366,11 @@ task.spawn(function()
         for i=1,MAX_LINES do pool[i].Visible=false end
         
         local lineIdx=0
-        for i=1, #path-1 do
+        for i=1, #smoothedPath-1 do
             if lineIdx >= MAX_LINES then break end
             
-            local p0 = path[i]
-            local p1 = path[i+1]
-            local s0, v0 = WorldToScreen(p0)
-            local s1, v1 = WorldToScreen(p1)
+            local s0, v0 = WorldToScreen(smoothedPath[i])
+            local s1, v1 = WorldToScreen(smoothedPath[i+1])
             
             if v0 and v1 then
                 lineIdx += 1 
