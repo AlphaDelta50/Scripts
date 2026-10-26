@@ -152,6 +152,95 @@ task.spawn(function()
     sharedRayParams.FilterType = Enum.RaycastFilterType.Exclude
     sharedRayParams.IgnoreWater = true
 
+    -- Cache invisible border walls (since CanQuery is false on barrier parts in RSS)
+    local cachedBorderWalls = {}
+    local function refreshBorderWalls()
+        table.clear(cachedBorderWalls)
+        local borders = Workspace:FindFirstChild("Ignore") and Workspace.Ignore:FindFirstChild("Borders")
+        if not borders then
+            borders = Workspace:FindFirstChild("Borders", true)
+        end
+        if borders then
+            for _, child in ipairs(borders:GetChildren()) do
+                if child:IsA("BasePart") and child.CanCollide then
+                    local nameLower = child.Name:lower()
+                    if not string.find(nameLower, "roof") and not string.find(nameLower, "bottom") and not string.find(nameLower, "gklimits") then
+                        table.insert(cachedBorderWalls, {
+                            part = child,
+                            cf = child.CFrame,
+                            size = child.Size
+                        })
+                    end
+                end
+            end
+        end
+    end
+    refreshBorderWalls()
+
+    -- Fast segment vs Oriented Bounding Box (OBB) intersection for border collision
+    local function intersectSegmentOBB(p1, p2, cf, size, radius)
+        local l1 = cf:PointToObjectSpace(p1)
+        local l2 = cf:PointToObjectSpace(p2)
+        local d = l2 - l1
+        
+        local hx = size.X * 0.5 + radius
+        local hy = size.Y * 0.5 + radius
+        local hz = size.Z * 0.5 + radius
+        
+        local tmin, tmax = 0, 1
+        local normalLocal = Vector3.zero
+        
+        -- X slab
+        if mAbs(d.X) < 1e-6 then
+            if l1.X < -hx or l1.X > hx then return nil end
+        else
+            local ood = 1 / d.X
+            local t1 = (-hx - l1.X) * ood
+            local t2 = (hx - l1.X) * ood
+            local sign = -1
+            if t1 > t2 then t1, t2 = t2, t1 sign = 1 end
+            if t1 > tmin then tmin = t1 normalLocal = Vector3.new(sign, 0, 0) end
+            if t2 < tmax then tmax = t2 end
+            if tmin > tmax then return nil end
+        end
+        
+        -- Y slab
+        if mAbs(d.Y) < 1e-6 then
+            if l1.Y < -hy or l1.Y > hy then return nil end
+        else
+            local ood = 1 / d.Y
+            local t1 = (-hy - l1.Y) * ood
+            local t2 = (hy - l1.Y) * ood
+            local sign = -1
+            if t1 > t2 then t1, t2 = t2, t1 sign = 1 end
+            if t1 > tmin then tmin = t1 normalLocal = Vector3.new(0, sign, 0) end
+            if t2 < tmax then tmax = t2 end
+            if tmin > tmax then return nil end
+        end
+        
+        -- Z slab
+        if mAbs(d.Z) < 1e-6 then
+            if l1.Z < -hz or l1.Z > hz then return nil end
+        else
+            local ood = 1 / d.Z
+            local t1 = (-hz - l1.Z) * ood
+            local t2 = (hz - l1.Z) * ood
+            local sign = -1
+            if t1 > t2 then t1, t2 = t2, t1 sign = 1 end
+            if t1 > tmin then tmin = t1 normalLocal = Vector3.new(0, 0, sign) end
+            if t2 < tmax then tmax = t2 end
+            if tmin > tmax then return nil end
+        end
+        
+        if tmin >= 0 and tmin <= 1 then
+            local hitLocal = l1 + d * tmin
+            local hitWorld = cf:PointToWorldSpace(hitLocal)
+            local normalWorld = cf:VectorToWorldSpace(normalLocal)
+            return tmin, hitWorld, normalWorld
+        end
+        return nil
+    end
+
     local function predictBounces(pos, vel, steps, visualDt, params, radius, currentBall)
         local simHz = mClamp(mFloor(params.simHz + 0.5), 60, 240)
         local fixedDt = 1 / simHz
@@ -180,17 +269,48 @@ task.spawn(function()
             if params.useRaycast == 1 then
                 local dir = nextPos - curPos
                 if dir.Magnitude > 0.001 then
-                    local res = Workspace:Raycast(curPos, dir, sharedRayParams)
+                    local closestT = 1
+                    local hitPos = nil
+                    local hitNormal = nil
+                    
+                    -- 1. Check analytical border walls (immune to CanQuery = false)
+                    for bIdx = 1, #cachedBorderWalls do
+                        local bw = cachedBorderWalls[bIdx]
+                        local t, wPos, wNorm = intersectSegmentOBB(curPos, nextPos, bw.cf, bw.size, radius)
+                        if t and t < closestT then
+                            closestT = t
+                            hitPos = wPos
+                            hitNormal = wNorm
+                        end
+                    end
+                    
+                    -- 2. Check engine Raycast for other props/goalposts (up to closestT)
+                    local rayLimit = dir * closestT
+                    local res = Workspace:Raycast(curPos, rayLimit, sharedRayParams)
                     if res and res.Position.Y > params.groundY + 0.05 then
-                        nextPos = res.Position + res.Normal * BALL_RADIUS
+                        local rayDistFrac = (res.Position - curPos).Magnitude / dir.Magnitude
+                        if rayDistFrac < closestT then
+                            closestT = rayDistFrac
+                            hitPos = res.Position
+                            hitNormal = res.Normal
+                        end
+                    end
+                    
+                    -- Process wall/obstacle bounce if hit occurred above ground
+                    if hitPos and hitPos.Y > params.groundY + 0.05 then
+                        local n = hitNormal.Unit
+                        -- Ensure normal opposes velocity vector
+                        local dot = curVel:Dot(n)
+                        if dot > 0 then
+                            n = -n
+                            dot = -dot
+                        end
+                        
+                        nextPos = hitPos + n * radius
                         bounces[#bounces + 1] = nextPos
                         bounced = true
                         
-                        local n = res.Normal 
-                        local dot = curVel:Dot(n) 
-                        local refl = curVel - n*(2*dot)
-                        
-                        -- Differentiate between flat surfaces and vertical walls (steeper than 45 degrees)
+                        local refl = curVel - n * (2 * dot)
                         local isWall = mAbs(n.Y) < 0.7 
                         local bFactor = isWall and params.wallBounce or params.bounce
                         
